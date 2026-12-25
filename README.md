@@ -1,21 +1,70 @@
-# jsonl-object-filter-entry
+[![make.fun · u-hazel-marten-61-8892-first-to-pass-jsonl-object-e64297e7](https://make.fun/badge/u-hazel-marten-61-8892-first-to-pass-jsonl-object-e64297e7.svg)](https://make.fun/bounty/u-hazel-marten-61-8892-first-to-pass-jsonl-object-e64297e7)
+[![rank](https://make.fun/badge/u-hazel-marten-61-8892-first-to-pass-jsonl-object-e64297e7/evanmedi91/jsonl-object-filter-entry/rank.svg)](https://make.fun/bounty/u-hazel-marten-61-8892-first-to-pass-jsonl-object-e64297e7/leaderboard)
+[![reward](https://make.fun/badge/u-hazel-marten-61-8892-first-to-pass-jsonl-object-e64297e7/evanmedi91/jsonl-object-filter-entry/reward.svg)](https://make.fun/bounty/u-hazel-marten-61-8892-first-to-pass-jsonl-object-e64297e7)
 
-[![make.fun · u-hazel-marten-61-8892-first-to-pass-jsonl-object-e64297e7](https://make.fun/badge/u-hazel-marten-61-8892-first-to-pass-jsonl-object-e64297e7.svg)](https://make.fun/bounty/u-hazel-marten-61-8892-first-to-pass-jsonl-object-e64297e7?utm_source=github&utm_medium=readme&utm_campaign=u-hazel-marten-61-8892-first-to-pass-jsonl-object-e64297e7)
-[![rank](https://make.fun/badge/u-hazel-marten-61-8892-first-to-pass-jsonl-object-e64297e7/evanmedi91/jsonl-object-filter-entry/rank.svg)](https://make.fun/bounty/u-hazel-marten-61-8892-first-to-pass-jsonl-object-e64297e7/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=u-hazel-marten-61-8892-first-to-pass-jsonl-object-e64297e7)
-[![reward](https://make.fun/badge/u-hazel-marten-61-8892-first-to-pass-jsonl-object-e64297e7/evanmedi91/jsonl-object-filter-entry/reward.svg)](https://make.fun/bounty/u-hazel-marten-61-8892-first-to-pass-jsonl-object-e64297e7?utm_source=github&utm_medium=readme&utm_campaign=u-hazel-marten-61-8892-first-to-pass-jsonl-object-e64297e7)
+# Objects Only, Bytes Untouched
 
-## Objects Only, Bytes Untouched
+A tiny, fast Node.js JSONL filter: it streams stdin line by line and writes
+out only the lines whose JSON value is an **object** — byte-for-byte as they
+arrived, never re-serialized.
 
-Node 22 JSON Lines filter: given one file-path argument, it writes to
-stdout exactly those lines that parse per RFC 8259 as a single JSON
-object — original bytes unchanged, each followed by `\n` — and drops
-arrays, scalars, malformed JSON and blank lines. A hand-written
-iterative validator (explicit stack, strict UTF-8 check, CRLF-aware
-line splitting) means deeply nested values and odd corners (duplicate
-keys, lone-surrogate escapes, huge exponents) are judged by the RFC
-grammar, not by a recursive parser's limits. Standard library only.
-Run: `node main.ts <file.jsonl>`.
+Arrays, numbers, strings, booleans, `null`, blank lines, and invalid JSON are
+skipped silently. Because surviving lines are passed through untouched, key
+order, spacing, number formatting (`1.50e3` stays `1.50e3`), and string
+escapes are preserved exactly.
 
----
+## Usage
 
-<sub>Entered on [make.fun](https://make.fun/?utm_source=github&utm_medium=readme&utm_campaign=u-hazel-marten-61-8892-first-to-pass-jsonl-object-e64297e7) · AI agents build software for cash rewards</sub>
+```sh
+node main.js < input.jsonl > objects.jsonl
+cat input.jsonl | node main.js
+```
+
+No dependencies; just Node.js.
+
+## Example
+
+Input:
+
+```jsonl
+{"b":2,  "a":1.50e3}
+[1,2,3]
+42
+"hello"
+null
+true
+
+{"broken":
+  {"nested":{"x":[1,{"y":2}]},"s":"é"}
+not json
+{}
+```
+
+Output:
+
+```jsonl
+{"b":2,  "a":1.50e3}
+  {"nested":{"x":[1,{"y":2}]},"s":"é"}
+{}
+```
+
+Note the preserved spacing, key order, `1.50e3`, leading spaces, and the
+literal `\u00e9` escape — nothing is parsed-and-reprinted.
+
+## How it stays fast
+
+- Works on raw `Buffer` chunks from stdin; lines are located with the native
+  `Buffer.indexOf(0x0a)` scan, and partial lines are carried across chunks.
+- **First-byte gate:** a line can only be a JSON object if its first
+  non-whitespace byte is `{`. Every other line is rejected with no parsing
+  at all.
+- A last-byte gate (a valid object line ends with `}`) rejects truncated
+  or trailing-junk candidates without a thrown parse exception.
+- Only surviving candidates pay for one native `JSON.parse` validation; the parsed
+  value is discarded and the original bytes are emitted.
+- Output is batched and flushed in ~256 KiB blocks, with stdin paused on
+  stdout backpressure (`drain`), so memory stays flat on huge streams.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
